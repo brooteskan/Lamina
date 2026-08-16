@@ -25,6 +25,13 @@ log = "0.4"
 
 wgpu = "24"
 
+# Clippy lint policy, carried over from Terra (brooteskan/Terra#74, #96).
+# Crates opt in via `[lints] workspace = true`, so every warn-by-default lint
+# applies except the entries below.
+[workspace.lints.clippy]
+# No rustfix and large hand churn; Terra defers it for the same reason.
+field_reassign_with_default = "allow"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
