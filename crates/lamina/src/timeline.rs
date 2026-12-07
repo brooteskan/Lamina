@@ -130,6 +130,10 @@ pub fn playhead(
 }
 
 /// One dopesheet row. Returns a timeline event.
+// Immediate-mode widget: ui + id + rect, then the row's own label, view, keys,
+// index and selection, each passed once per row per frame. Kept flat like the
+// other widgets.
+#[allow(clippy::too_many_arguments)]
 pub fn track_row(
     ui: &mut GuiContext<'_>,
     id: Id,
@@ -253,19 +257,22 @@ pub struct ValueView {
 }
 
 impl ValueView {
-    fn to_y(self, v: f32, plot: Rect) -> f32 {
+    fn value_to_y(self, v: f32, plot: Rect) -> f32 {
         let span = (self.v1 - self.v0).max(1e-4);
         let u = (v - self.v0) / span;
         plot.max_y - u * plot.height()
     }
 
-    fn from_y(self, y: f32, plot: Rect) -> f32 {
+    fn y_to_value(self, y: f32, plot: Rect) -> f32 {
         let u = ((plot.max_y - y) / plot.height()).clamp(0.0, 1.0);
         self.v0 + u * (self.v1 - self.v0)
     }
 }
 
 /// Plot a value curve. `sample` is called for many times to stroke the path.
+// Immediate-mode widget: ui + id + rect, then the views, keys, playhead and
+// sampler that define the plot. Kept flat like the other widgets.
+#[allow(clippy::too_many_arguments)]
 pub fn curve_graph(
     ui: &mut GuiContext<'_>,
     id: Id,
@@ -287,7 +294,7 @@ pub fn curve_graph(
         let t = view.t0 + u * (view.t1 - view.t0);
         let v = sample(t);
         let x = view.time_to_x(t, plot);
-        let y = values.to_y(v, plot);
+        let y = values.value_to_y(v, plot);
         if let Some((px, py)) = prev {
             let minx = px.min(x);
             let miny = py.min(y);
@@ -308,12 +315,12 @@ pub fn curve_graph(
     let mut event = None;
     for (i, key) in keys.iter().enumerate() {
         let x = view.time_to_x(key.time, plot);
-        let y = values.to_y(key.value, plot);
+        let y = values.value_to_y(key.value, plot);
         if key.selected {
             let hx0 = view.time_to_x(key.time + key.in_dt, plot);
-            let hy0 = values.to_y(key.value + key.in_dv, plot);
+            let hy0 = values.value_to_y(key.value + key.in_dv, plot);
             let hx1 = view.time_to_x(key.time + key.out_dt, plot);
-            let hy1 = values.to_y(key.value + key.out_dv, plot);
+            let hy1 = values.value_to_y(key.value + key.out_dv, plot);
             draw_handle(ui, id.child("hin").with(i as u64), hx0, hy0, x, y);
             draw_handle(ui, id.child("hout").with(i as u64), hx1, hy1, x, y);
             if let Some(ev) = drag_handle(
@@ -370,7 +377,7 @@ pub fn curve_graph(
                 event = Some(CurveEvent::MoveKey {
                     index: i,
                     time: view.x_to_time(px, plot),
-                    value: values.from_y(py, plot),
+                    value: values.y_to_value(py, plot),
                 });
             }
         }
@@ -391,6 +398,9 @@ fn draw_handle(ui: &mut GuiContext<'_>, _id: Id, hx: f32, hy: f32, kx: f32, ky: 
     ui.panel_rounded(Rect::from_pos_size(hx - 4.0, hy - 4.0, 8.0, 8.0), style::WARNING, 4.0);
 }
 
+// Private helper of `curve_graph`: the handle position plus the key, views and
+// plot it was computed from, all already in hand at the one call site.
+#[allow(clippy::too_many_arguments)]
 fn drag_handle(
     ui: &mut GuiContext<'_>,
     id: Id,
@@ -413,7 +423,7 @@ fn drag_handle(
     if ui.state.is_active(id) && ui.input.primary_down {
         if let Some((px, py)) = ui.input.pointer {
             let t = view.x_to_time(px, plot);
-            let v = values.from_y(py, plot);
+            let v = values.y_to_value(py, plot);
             return Some(CurveEvent::MoveHandle {
                 index,
                 incoming,
