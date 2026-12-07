@@ -966,9 +966,11 @@ pub fn menu_bar_item(
             ui.state.open_combo = None;
         } else {
             ui.state.open_combo = Some(id);
+            ui.state.combo_scroll.remove(&id.0);
         }
     } else if hovered && ui.state.open_combo.is_some() && ui.state.open_combo != Some(id) {
         ui.state.open_combo = Some(id);
+        ui.state.combo_scroll.remove(&id.0);
     }
     let open = ui.state.open_combo == Some(id);
     if open || hovered {
@@ -1007,19 +1009,9 @@ pub fn popup_list(
     }
 
     if ui.state.open_combo == Some(id) {
-        let menu_h = ROW_H * items.len() as f32;
-        let below = owner.max_y + 2.0;
-        let open_down = below + menu_h <= ui.screen_h - 4.0;
-        let menu = if open_down {
-            Rect::from_pos_size(owner.min_x, below, width, menu_h)
-        } else {
-            Rect::from_pos_size(
-                owner.min_x,
-                (owner.min_y - menu_h - 2.0).max(0.0),
-                width,
-                menu_h,
-            )
-        };
+        // Same bounded, scrollable placement as `combo`, at the caller's width.
+        let anchor = Rect::from_pos_size(owner.min_x, owner.min_y, width, owner.height());
+        let menu = combo_menu_rect(ui.screen_h, anchor, items.len());
         ui.queue_combo_menu(id, menu, owner, items, usize::MAX);
     }
 
@@ -1161,8 +1153,12 @@ pub(crate) fn draw_combo_menu(
 
     let total_h = ROW_H * items.len() as f32;
     let max_scroll = (total_h - menu.height()).max(0.0);
-    let initial_scroll =
-        (selected as f32 * ROW_H - (menu.height() - ROW_H) * 0.5).clamp(0.0, max_scroll);
+    // Open centred on the selection; with none (`popup_list` passes `usize::MAX`), at the top.
+    let initial_scroll = if selected < items.len() {
+        (selected as f32 * ROW_H - (menu.height() - ROW_H) * 0.5).clamp(0.0, max_scroll)
+    } else {
+        0.0
+    };
     let scroll = ui
         .state
         .combo_scroll
